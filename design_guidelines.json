@@ -1,0 +1,194 @@
+{
+  "project_name": "go2",
+  "platform": "React Native Expo Mobile App",
+  "language": "Romanian",
+  "theme": "Dark Mode (Deep Charcoal / True Black)",
+  "archetype": "High-Contrast Dark Minimalist (Fusing Archetype 7 Neon Accents with Archetype 5 Luxury Dark)",
+  "design_philosophy": {
+    "core_principles": [
+      "Map-First Layout: The map is the eternal background. The UI floats above it using glassmorphism.",
+      "Mode-Driven Neon Accents: Each of the 3 modes has a distinct vibrant neon accent color against the true black UI.",
+      "Tactile Glassmorphism: Bottom sheets and floating action buttons use blur to create depth without clutter.",
+      "Generous Spacing: Mobile interfaces need breathing room. Use massive touch targets (h-14 to h-16) and p-6/p-8 padding in bottom sheets."
+    ],
+    "anti_patterns": [
+      "BANNED: Inter or Roboto fonts. Use Outfit for headings and Manrope for body.",
+      "BANNED: Solid flat grey overlays. Always use BlurView (glassmorphism) over the map.",
+      "BANNED: Centered alignments for everything. Use left-aligned dense data for readability.",
+      "BANNED: Small touch targets. Every interactive element must be at least 44x44 points."
+    ]
+  },
+  "colors": {
+    "backgrounds": {
+      "true_black": "#000000",
+      "deep_charcoal": "#121212",
+      "glass_overlay_light": "rgba(28, 28, 30, 0.65)",
+      "glass_overlay_dark": "rgba(10, 10, 10, 0.85)"
+    },
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#EBEBF5",
+      "tertiary": "rgba(235, 235, 245, 0.6)",
+      "inverse": "#000000"
+    },
+    "modes": {
+      "driver": {
+        "name": "Publică Cursa",
+        "accent": "#0A84FF",
+        "accent_glow": "rgba(10, 132, 255, 0.3)"
+      },
+      "passenger": {
+        "name": "Călătorește",
+        "accent": "#30D158",
+        "accent_glow": "rgba(48, 209, 88, 0.3)"
+      },
+      "sender": {
+        "name": "Trimite Pachet",
+        "accent": "#FF9F0A",
+        "accent_glow": "rgba(255, 159, 10, 0.3)"
+      }
+    },
+    "status": {
+      "error": "#FF453A",
+      "warning": "#FFD60A"
+    },
+    "borders": {
+      "glass_edge": "rgba(255, 255, 255, 0.1)",
+      "solid": "#2C2C2E"
+    }
+  },
+  "typography": {
+    "font_families": {
+      "heading": "Outfit, sans-serif",
+      "body": "Manrope, sans-serif"
+    },
+    "scales": {
+      "h1_hero": {
+        "size": "text-4xl",
+        "weight": "font-black",
+        "tracking": "tracking-tighter",
+        "line_height": "leading-none"
+      },
+      "h2_section": {
+        "size": "text-2xl",
+        "weight": "font-bold",
+        "tracking": "tracking-tight",
+        "line_height": "leading-tight"
+      },
+      "h3_card": {
+        "size": "text-xl",
+        "weight": "font-semibold",
+        "tracking": "tracking-normal",
+        "line_height": "leading-snug"
+      },
+      "body_large": {
+        "size": "text-lg",
+        "weight": "font-medium",
+        "tracking": "tracking-normal"
+      },
+      "body_main": {
+        "size": "text-base",
+        "weight": "font-regular",
+        "tracking": "tracking-wide"
+      },
+      "label_small": {
+        "size": "text-sm",
+        "weight": "font-medium",
+        "tracking": "tracking-widest",
+        "text_transform": "uppercase"
+      }
+    }
+  },
+  "spacing_and_layout": {
+    "padding": {
+      "screen_edge": "p-6",
+      "card_internal": "p-5",
+      "bottom_sheet_internal": "p-8",
+      "button": "px-6 py-4"
+    },
+    "border_radius": {
+      "bottom_sheet": "rounded-t-[32px]",
+      "card": "rounded-[24px]",
+      "button": "rounded-full",
+      "pill": "rounded-full",
+      "input": "rounded-[16px]"
+    },
+    "touch_targets": {
+      "minimum_height": "h-14",
+      "primary_button": "h-16"
+    }
+  },
+  "components": {
+    "map_background": {
+      "style": "Dark mode map JSON (e.g. via Google Maps or Mapbox styling). Must hide POIs to keep it minimal and true black/dark grey."
+    },
+    "bottom_sheet": {
+      "library_recommendation": "@gorhom/bottom-sheet",
+      "style": "Glassmorphism background (Expo BlurView with 'dark' intensity). 1px top border with rgba(255,255,255,0.1) to create the 'crystal glass' effect. 32px top-left and top-right radius."
+    },
+    "glass_card": {
+      "style": "BlurView background, rounded-[24px], border-[1px] border-white/10. Used for floating widgets like 'Search destination' over the map."
+    },
+    "primary_button": {
+      "style": "Massive touch target (h-16). Fully rounded (rounded-full). Background color depends on the active mode (Blue/Green/Orange). Text must be inverse (True Black or True White depending on contrast)."
+    },
+    "hub_mode_selector": {
+      "style": "Bento-style grid of 3 massive cards taking up the bottom half of the screen. Each card has a subtle colored glow (accent_glow) matching its mode."
+    },
+    "tinder_swipe_cards": {
+      "usage": "Driver 'My Rides' requests.",
+      "style": "Stacked cards with rotation on swipe. Green accent for 'Accept', Red for 'Decline'."
+    }
+  },
+  "testing_accessibility": {
+    "mandatory_attributes": [
+      "ALL interactive and key informational elements MUST include a `data-testid` attribute (and optionally `testID` for React Native) to facilitate robust automated testing.",
+      "Example: <TouchableOpacity data-testid='hub-passenger-mode-btn' testID='hub-passenger-mode-btn'>"
+    ]
+  },
+  "media_and_images": {
+    "hubs_and_backgrounds": [
+      {
+        "category": "Map Texture / Abstract Dark Hub Background",
+        "url": "https://images.pexels.com/photos/108942/pexels-photo-108942.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "description": "Dark topographic map texture. Can be used as a placeholder background if live map fails or for the initial Hub screen."
+      }
+    ],
+    "avatars_and_profiles": [
+      {
+        "category": "Passenger Profile Avatar",
+        "url": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwyfHxwcm9mZXNzaW9uYWwlMjBwb3J0cmFpdHxlbnwwfHx8fDE3NzU1MDk1OTd8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Professional female portrait for passenger profile preview."
+      },
+      {
+        "category": "Driver Profile Avatar",
+        "url": "https://images.unsplash.com/photo-1560250097-0b93528c311a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBwb3J0cmFpdHxlbnwwfHx8fDE3NzU1MDk1OTd8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Professional male portrait for driver profile and ratings badge."
+      }
+    ],
+    "cars_and_vehicles": [
+      {
+        "category": "Premium Ride Icon/Preview",
+        "url": "https://images.unsplash.com/photo-1668037069509-ba4c569475b1?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1Mjh8MHwxfHNlYXJjaHwyfHxzcG9ydHMlMjBjYXIlMjBuaWdodHxlbnwwfHx8fDE3NzU1MDk2MTJ8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Black sports car parked. Use in 'Select Ride' bottom sheet."
+      }
+    ],
+    "packages": [
+      {
+        "category": "Sender Package Icon/Preview",
+        "url": "https://images.unsplash.com/photo-1686632979221-62fab48a9028?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MTN8MHwxfHNlYXJjaHwxfHxjYXJkYm9hcmQlMjBwYWNrYWdlfGVufDB8fHx8MTc3NTUwOTYxMnww&ixlib=rb-4.1.0&q=85",
+        "description": "Cardboard package sitting on a table. Use in the Sender Mode 'Select Package Size' flow."
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "CRITICAL: This is a React Native Expo application. Do NOT use standard React web HTML tags like <div>, <button>, or <span>. Use <View>, <Text>, <TouchableOpacity>.",
+    "Use 'react-native-maps' for the background map and style it with a dark mode JSON array.",
+    "Use '@gorhom/bottom-sheet' for all the sliding panel interfaces.",
+    "Use 'expo-blur' (BlurView) for glassmorphism effects. Set tint='dark'.",
+    "ALL user-facing UI text MUST be in Romanian.",
+    "All interactive and key informational elements MUST include both `testID` and `data-testid` props for robust automated testing.",
+    "Apply Tailwind classes using NativeWind if configured, or translate the Tailwind guidelines provided here into StyleSheet objects.",
+    "Ensure safe area insets are respected, especially for floating elements over the map and bottom sheet contents."
+  ]
+}

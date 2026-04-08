@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
-import { apiCall } from '../../src/api/client';
+import { supabase } from '../../src/api/client';
 import { useAuthStore } from '../../src/stores/authStore';
 
 const SIZES = [
@@ -18,7 +18,7 @@ const SIZES = [
 
 export default function SendPackageScreen() {
   const router = useRouter();
-  const token = useAuthStore((s) => s.token);
+  const user = useAuthStore((s) => s.user);
   const [size, setSize] = useState('M');
   const [departure, setDeparture] = useState('');
   const [destination, setDestination] = useState('');
@@ -32,25 +32,36 @@ export default function SendPackageScreen() {
       Alert.alert('Eroare', 'Completează toate câmpurile obligatorii');
       return;
     }
+
+    if (!user?.id) {
+      Alert.alert('Eroare', 'Trebuie să fii autentificat pentru a trimite un pachet.');
+      return;
+    }
+
     setIsSending(true);
     try {
-      await apiCall('/packages', {
-        method: 'POST',
-        token: token || '',
-        body: {
-          size,
-          departure: departure.trim(),
-          destination: destination.trim(),
-          receiver_name: receiverName.trim(),
-          receiver_phone: receiverPhone.trim(),
-          description: description.trim() || null,
-        },
+      const { error } = await supabase.from('packages').insert({
+        sender_id: user.id,
+        size,
+        departure: departure.trim(),
+        destination: destination.trim(),
+        departure_text: departure.trim(),
+        destination_text: destination.trim(),
+        receiver_name: receiverName.trim(),
+        receiver_phone: receiverPhone.trim(),
+        description: description.trim() || null,
+        status: 'pending',
       });
+
+      if (error) {
+        throw error;
+      }
+
       Alert.alert('Succes!', 'Cererea de pachet a fost creată!', [
         { text: 'OK', onPress: () => router.push('/(sender)/packages') },
       ]);
     } catch (e: any) {
-      Alert.alert('Eroare', e.message);
+      Alert.alert('Eroare', e.message || 'Nu am putut crea cererea de pachet.');
     } finally {
       setIsSending(false);
     }

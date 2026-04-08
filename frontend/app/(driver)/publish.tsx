@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Colors } from '../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
-import { apiCall } from '../../src/api/client';
+import { supabase } from '../../src/api/client';
 import { useAuthStore } from '../../src/stores/authStore';
 
 const PREFERENCES = [
@@ -22,6 +22,7 @@ const PREFERENCES = [
 export default function PublishRideScreen() {
   const router = useRouter();
   const token = useAuthStore((s) => s.token);
+  const { user } = useAuthStore();
   const [departure, setDeparture] = useState('');
   const [destination, setDestination] = useState('');
   const [date, setDate] = useState('');
@@ -38,39 +39,53 @@ export default function PublishRideScreen() {
     );
   };
 
-  const handlePublish = async () => {
-    if (!departure.trim() || !destination.trim() || !date.trim() || !time.trim()) {
-      Alert.alert('Eroare', 'Completează toate câmpurile obligatorii');
-      return;
+const handlePublish = async () => {
+  if (!departure.trim() || !destination.trim() || !date.trim() || !time.trim()) {
+    Alert.alert('Eroare', 'Completează toate câmpurile obligatorii');
+    return;
+  }
+
+  if (!user) {
+    Alert.alert('Eroare', 'Trebuie să fii autentificat pentru a publica.');
+    return;
+  }
+
+  setIsPublishing(true);
+  try {
+    const departureDateTime = new Date(`${date}T${time}:00`).toISOString();
+
+    const { error } = await supabase.from('rides').insert({
+      driver_id: user.id,
+      departure_text: departure.trim(),
+      destination_text: destination.trim(),
+      departure_geom: `Point(26.1025 44.4268)`,
+      destination_geom: `Point(23.6236 46.7712)`,
+      
+      departure_time: departureDateTime,
+      price: Number(price),
+      available_seats: Number(seats),
+      accept_packages: acceptPackages,
+      preferences: selectedPrefs,
+      
+      package_price_s: acceptPackages ? 15 : null,
+      package_price_m: acceptPackages ? 30 : null,
+      package_price_l: acceptPackages ? 50 : null,
+    });
+
+    if (error) {
+      throw error;
     }
-    setIsPublishing(true);
-    try {
-      await apiCall('/rides', {
-        method: 'POST',
-        token: token || '',
-        body: {
-          departure: departure.trim(),
-          destination: destination.trim(),
-          date,
-          time,
-          price,
-          available_seats: seats,
-          accept_packages: acceptPackages,
-          preferences: selectedPrefs,
-          package_price_s: acceptPackages ? 15 : null,
-          package_price_m: acceptPackages ? 30 : null,
-          package_price_l: acceptPackages ? 50 : null,
-        },
-      });
-      Alert.alert('Succes!', 'Cursa ta a fost publicată cu succes!', [
-        { text: 'OK', onPress: () => router.push('/(driver)/rides') },
-      ]);
-    } catch (e: any) {
-      Alert.alert('Eroare', e.message);
-    } finally {
-      setIsPublishing(false);
-    }
-  };
+
+    Alert.alert('Succes!', 'Cursa ta a fost publicată cu succes!', [
+      { text: 'OK', onPress: () => router.push('/(driver)/rides') },
+    ]);
+  } catch (e: any) {
+    console.error("Eroare la publicarea cursei:", e);
+    Alert.alert('Eroare', e.message || 'A apărut o problemă la publicare.');
+  } finally {
+    setIsPublishing(false);
+  }
+};
 
   return (
     <SafeAreaView style={styles.container}>

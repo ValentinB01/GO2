@@ -4,21 +4,71 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Colors } from '../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
-import { apiCall } from '../../src/api/client';
+import { supabase } from '../../src/api/client';
 import { useAuthStore } from '../../src/stores/authStore';
 
 export default function BookingsScreen() {
-  const token = useAuthStore((s) => s.token);
+  const user = useAuthStore((s) => s.user);
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetch = async () => {
     try {
-      const data = await apiCall('/bookings/mine', { token: token || '' });
-      setBookings(data);
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); setRefreshing(false); }
+      if (!user?.id) {
+        setBookings([]);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('bookings')
+        .select(`
+          id,
+          status,
+          seats,
+          price,
+          rides (
+            departure_text,
+            destination_text,
+            departure_time,
+            price
+          )
+        `)
+        .eq('passenger_id', user.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        throw error;
+      }
+
+      const normalized = (data || []).map((booking: any) => {
+        const depTime = booking.rides?.departure_time;
+        let dateStr = '';
+        let timeStr = '';
+        
+        if (depTime) {
+          const dateObj = new Date(depTime);
+          dateStr = dateObj.toISOString().split('T')[0];
+          timeStr = dateObj.toISOString().split('T')[1].substring(0, 5);
+        }
+
+        return {
+          ...booking,
+          departure: booking.rides?.departure_text || 'Necunoscut',
+          destination: booking.rides?.destination_text || 'Necunoscut',
+          date: dateStr,
+          time: timeStr,
+          price: booking.price || booking.rides?.price,
+        };
+      });
+
+      setBookings(normalized);
+    } catch (e) { 
+      console.error("Eroare la aducerea rezervărilor:", e); 
+    } finally { 
+      setLoading(false); 
+      setRefreshing(false); 
+    }
   };
 
   useFocusEffect(useCallback(() => { fetch(); }, []));

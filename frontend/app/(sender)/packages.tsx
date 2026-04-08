@@ -4,19 +4,42 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Colors } from '../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
-import { apiCall } from '../../src/api/client';
+import { supabase } from '../../src/api/client';
 import { useAuthStore } from '../../src/stores/authStore';
 
 export default function PackagesScreen() {
-  const token = useAuthStore((s) => s.token);
+  const user = useAuthStore((s) => s.user);
   const [packages, setPackages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchPkgs = async () => {
     try {
-      const data = await apiCall('/packages/mine', { token: token || '' });
-      setPackages(data);
+      if (!user?.id) {
+        setPackages([]);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('packages')
+        .select('*')
+        .eq('sender_id', user.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        throw error;
+      }
+
+      const normalized = (data || []).map((pkg: any) => ({
+        ...pkg,
+        size: pkg.size ?? pkg.package_size,
+        departure: pkg.departure ?? pkg.departure_text,
+        destination: pkg.destination ?? pkg.destination_text,
+        receiver_name: pkg.receiver_name ?? pkg.recipient_name,
+        receiver_phone: pkg.receiver_phone ?? pkg.recipient_phone,
+      }));
+
+      setPackages(normalized);
     } catch (e) { console.error(e); }
     finally { setLoading(false); setRefreshing(false); }
   };

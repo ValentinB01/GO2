@@ -1,7 +1,7 @@
 import { create } from 'zustand';
-import { apiCall } from '../api/client';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from '../api/client'; // Asigură-te că calea este corectă
 
+// Am păstrat interfața User exact la fel pentru a nu-ți strica interfața grafică
 interface User {
   id: string;
   email: string;
@@ -17,8 +17,8 @@ interface User {
 }
 
 interface AuthState {
+  token: any;
   user: User | null;
-  token: string | null;
   isLoading: boolean;
   isReady: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -28,34 +28,50 @@ interface AuthState {
   updateUser: (data: Partial<User>) => void;
 }
 
+// Funcție ajutătoare pentru a prelua datele extra din tabelul "profiles"
+const fetchUserProfile = async (userId: string, email: string): Promise<User> => {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', userId)
+    .single();
+
+  if (error) {
+    console.error('Eroare la preluarea profilului:', error.message);
+  }
+
+  return {
+    id: userId,
+    email: email, // Email-ul vine din Auth, restul din baza de date
+    name: data?.name || '',
+    phone: data?.phone || '',
+    avatar_url: data?.avatar_url || '',
+    rating: data?.rating || 0,
+    verified_phone: data?.verified_phone || false,
+    verified_id: data?.verified_id || false,
+    vehicles: data?.vehicles || [],
+    preferences: data?.preferences || [],
+    bio: data?.bio || ''
+  };
+};
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
-  token: null,
   isLoading: false,
   isReady: false,
 
   login: async (email: string, password: string) => {
     set({ isLoading: true });
     try {
-      const data = await apiCall('/auth/login', {
-        method: 'POST',
-        body: { email, password },
-      });
-      await AsyncStorage.setItem('auth_token', data.access_token);
-      set({
-        user: {
-          id: data.id,
-          email: data.email,
-          name: data.name,
-          phone: data.phone,
-          avatar_url: data.avatar_url || '',
-          rating: data.rating || 0,
-          verified_phone: data.verified_phone || false,
-          verified_id: data.verified_id || false,
-        },
-        token: data.access_token,
-        isLoading: false,
-      });
+      // 1. Logare in sistemul de auth
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+
+      // 2. Preluare date de profil din baza de date
+      if (data.user && data.user.email) {
+        const userProfile = await fetchUserProfile(data.user.id, data.user.email);
+        set({ user: userProfile, isLoading: false });
+      }
     } catch (error) {
       set({ isLoading: false });
       throw error;
@@ -65,25 +81,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   register: async (name: string, email: string, password: string, phone?: string) => {
     set({ isLoading: true });
     try {
-      const data = await apiCall('/auth/register', {
-        method: 'POST',
-        body: { name, email, password, phone },
-      });
-      await AsyncStorage.setItem('auth_token', data.access_token);
-      set({
-        user: {
-          id: data.id,
-          email: data.email,
-          name: data.name,
-          phone: data.phone || '',
+      // 1. Creare cont în sistemul de auth Supabase
+      const { data, error } = await supabase.auth.signUp({ email, password });
+      if (error) throw error;
+
+      // 2. Inserare detalii extra în tabelul profiles
+      if (data.user) {
+        const { error: profileError } = await supabase
+          .from('profiles')
+          .insert([
+            { id: data.user.id, name: name, phone: phone || '' }
+          ]);
+        
+        if (profileError) throw profileError;
+
+        // Setăm utilizatorul în starea locală
+        const newUser: User = {
+          id: data.user.id,
+          email: email,
+          name: name,
+          phone: phone || '',
           avatar_url: '',
           rating: 0,
           verified_phone: false,
           verified_id: false,
-        },
-        token: data.access_token,
-        isLoading: false,
-      });
+        };
+        set({ user: newUser, isLoading: false });
+      }
     } catch (error) {
       set({ isLoading: false });
       throw error;
@@ -91,26 +115,36 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
-    await AsyncStorage.removeItem('auth_token');
-    set({ user: null, token: null });
+    // Supabase se ocupă automat de curățarea token-urilor din telefon
+    await supabase.auth.signOut();
+    set({ user: null });
   },
 
   checkAuth: async () => {
     try {
-      const token = await AsyncStorage.getItem('auth_token');
-      if (!token) {
-        set({ isReady: true });
+      // Verificăm dacă există o sesiune activă (token salvat intern de Supabase)
+      const { data: { session }, error } = await supabase.auth.getSession();
+      
+      if (error || !session) {
+        set({ user: null, isReady: true });
         return;
       }
-      const user = await apiCall('/auth/me', { token });
-      set({ user, token, isReady: true });
+
+      // Dacă există sesiunea, refacem profilul utilizatorului
+      if (session.user && session.user.email) {
+        const userProfile = await fetchUserProfile(session.user.id, session.user.email);
+        set({ user: userProfile, isReady: true });
+      } else {
+        set({ user: null, isReady: true });
+      }
     } catch {
-      await AsyncStorage.removeItem('auth_token');
-      set({ user: null, token: null, isReady: true });
+      set({ user: null, isReady: true });
     }
   },
 
   updateUser: (data: Partial<User>) => {
+    // Această funcție momentan actualizează doar starea locală.
+    // Pentru a salva modificările în baza de date, va trebui să adaugi și un apel supabase.from('profiles').update(data)...
     const current = get().user;
     if (current) {
       set({ user: { ...current, ...data } });

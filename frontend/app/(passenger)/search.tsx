@@ -7,8 +7,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Colors } from '../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
-import { apiCall } from '../../src/api/client';
+import { supabase } from '../../src/api/client';
 import { useAuthStore } from '../../src/stores/authStore';
+import { useRouter } from 'expo-router';
+
 
 const FILTERS = [
   { id: 'ladies_only', label: 'Ladies Only' },
@@ -18,7 +20,8 @@ const FILTERS = [
 ];
 
 export default function SearchScreen() {
-  const token = useAuthStore((s) => s.token);
+  const router = useRouter();
+  const user = useAuthStore((s) => s.user);
   const [departure, setDeparture] = useState('');
   const [destination, setDestination] = useState('');
   const [rides, setRides] = useState<any[]>([]);
@@ -26,46 +29,120 @@ export default function SearchScreen() {
   const [searched, setSearched] = useState(false);
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
 
-  const searchRides = async () => {
+  const fetchRides = async (applySearch: boolean) => {
     setLoading(true);
-    setSearched(true);
+    if (applySearch) setSearched(true);
+
     try {
-      let query = '?';
-      if (departure.trim()) query += `departure=${encodeURIComponent(departure.trim())}&`;
-      if (destination.trim()) query += `destination=${encodeURIComponent(destination.trim())}&`;
-      const data = await apiCall(`/rides${query}`, { token: token || '' });
-      setRides(data);
+      let query = supabase
+        .from('rides')
+        .select('*')
+        .order('departure_time', { ascending: true });
+
+      if (applySearch && departure.trim()) {
+        query = query.ilike('departure_text', `%${departure.trim()}%`);
+      }
+
+      if (applySearch && destination.trim()) {
+        query = query.ilike('destination_text', `%${destination.trim()}%`);
+      }
+
+      activeFilters.forEach((filterId) => {
+        query = query.contains('preferences', [filterId]);
+      });
+
+      const { data, error } = await query;
+
+      if (error) {
+        throw error;
+      }
+
+      const ridesData = data || [];
+      const driverIds = Array.from(new Set(ridesData.map((ride: any) => ride.driver_id).filter(Boolean)));
+
+      let profilesById = new Map<string, any>();
+
+      if (driverIds.length > 0) {
+        const { data: profiles, error: profilesError } = await supabase
+          .from('profiles')
+          .select('id, name, rating')
+          .in('id', driverIds);
+
+        if (profilesError) {
+          throw profilesError;
+        }
+
+        profilesById = new Map((profiles || []).map((profile: any) => [profile.id, profile]));
+      }
+
+      const normalized = ridesData.map((ride: any) => {
+        const departureDateTime = ride.departure_time ? new Date(ride.departure_time) : null;
+        const validDate = departureDateTime && !Number.isNaN(departureDateTime.getTime()) ? departureDateTime : null;
+        const profile = profilesById.get(ride.driver_id);
+
+        return {
+          ...ride,
+          departure: ride.departure ?? ride.departure_text,
+          destination: ride.destination ?? ride.destination_text,
+          date: ride.date ?? (validDate ? validDate.toLocaleDateString('ro-RO') : ''),
+          time: ride.time ?? (validDate ? validDate.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' }) : ''),
+          driver_name: ride.driver_name ?? profile?.name ?? 'Șofer',
+          driver_rating: ride.driver_rating ?? profile?.rating ?? 0,
+        };
+      });
+
+      setRides(normalized);
     } catch (e: any) {
-      Alert.alert('Eroare', e.message);
+      Alert.alert('Eroare', e.message || 'Nu am putut încărca cursele.');
     } finally {
       setLoading(false);
     }
   };
 
+  const searchRides = async () => {
+    await fetchRides(true);
+  };
+
   // Load all rides on focus
   useFocusEffect(useCallback(() => {
     const loadAll = async () => {
-      setLoading(true);
-      try {
-        const data = await apiCall('/rides', { token: token || '' });
-        setRides(data);
-        setSearched(true);
-      } catch (e) { console.error(e); }
-      finally { setLoading(false); }
+      setSearched(true);
+      await fetchRides(false);
     };
     loadAll();
-  }, []));
+  }, [activeFilters]));
 
   const handleBook = async (ride: any) => {
     try {
-      await apiCall('/bookings', {
-        method: 'POST',
-        token: token || '',
-        body: { ride_id: ride.id, seats: 1, seat_type: 'back' },
-      });
+      if (!user?.id) {
+        Alert.alert('Eroare', 'Trebuie să fii autentificat pentru a rezerva.');
+        return;
+      }
+
+      const departureDateTime = ride.departure_time ? new Date(ride.departure_time) : null;
+      const validDate = departureDateTime && !Number.isNaN(departureDateTime.getTime()) ? departureDateTime : null;
+
+      const { error } = await supabase
+        .from('bookings')
+        .insert({
+          ride_id: ride.id,
+          passenger_id: user.id,
+          seats: 1,
+          status: 'pending',
+          price: ride.price ?? null,
+          departure: ride.departure ?? ride.departure_text ?? null,
+          destination: ride.destination ?? ride.destination_text ?? null,
+          date: ride.date ?? (validDate ? validDate.toLocaleDateString('ro-RO') : null),
+          time: ride.time ?? (validDate ? validDate.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' }) : null),
+        });
+
+      if (error) {
+        throw error;
+      }
+
       Alert.alert('Succes!', `Cerere trimisă pentru cursa ${ride.departure} → ${ride.destination}`);
     } catch (e: any) {
-      Alert.alert('Eroare', e.message);
+      Alert.alert('Eroare', e.message || 'Nu am putut crea rezervarea.');
     }
   };
 
@@ -137,7 +214,12 @@ export default function SearchScreen() {
 
   return (
     <SafeAreaView style={s.container}>
-      <Text style={s.title}>Caută Cursă</Text>
+      <View style={s.header}>
+        <TouchableOpacity testID="search-back-btn" onPress={() => router.back()} style={s.backBtn}>
+          <Ionicons name="arrow-back" size={24} color={Colors.textPrimary} />
+        </TouchableOpacity>
+        <Text style={s.title}>Caută Cursă</Text>
+      </View>
 
       {/* Search Bar */}
       <View style={s.searchSection}>
@@ -216,7 +298,9 @@ export default function SearchScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.trueBlack },
-  title: { fontSize: 28, fontWeight: '800', color: Colors.textPrimary, letterSpacing: -1, paddingHorizontal: 20, paddingTop: 16, marginBottom: 16 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, marginBottom: 16 },
+  backBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', marginRight: 8 },
+  title: { fontSize: 28, fontWeight: '800', color: Colors.textPrimary, letterSpacing: -1 },
 
   searchSection: { paddingHorizontal: 20, marginBottom: 12 },
   inputRow: { gap: 8, marginBottom: 10 },

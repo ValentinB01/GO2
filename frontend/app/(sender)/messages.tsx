@@ -4,24 +4,64 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Colors } from '../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
-import { apiCall } from '../../src/api/client';
+import { supabase } from '../../src/api/client';
 import { useAuthStore } from '../../src/stores/authStore';
 
 export default function DriverMessagesScreen() {
-  const token = useAuthStore((s) => s.token);
+  const { user } = useAuthStore();
   const [conversations, setConversations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useFocusEffect(useCallback(() => {
-    const fetch = async () => {
+    const fetchConversations = async () => {
+      if (!user) return;
+
       try {
-        const data = await apiCall('/messages/conversations', { token: token || '' });
-        setConversations(data);
-      } catch (e) { console.error(e); }
-      finally { setLoading(false); }
+        setLoading(true);
+        const { data, error } = await supabase
+          .from('messages')
+          .select('*')
+          .or(`sender_id.eq.${user.id},recipient_id.eq.${user.id}`)
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          if (error.code === '42P01') {
+            setConversations([]);
+            return;
+          }
+          throw error;
+        }
+
+        const grouped = new Map();
+
+        (data || []).forEach((msg) => {
+          const convId = msg.chat_type === 'group'
+            ? msg.ride_id
+            : (msg.sender_id === user.id ? msg.recipient_id : msg.sender_id);
+
+          if (!convId) return;
+
+          if (!grouped.has(convId)) {
+            grouped.set(convId, {
+              conversation_id: convId,
+              last_message: msg,
+              unread_count: (msg.sender_id !== user.id && !msg.read) ? 1 : 0,
+            });
+          } else if (msg.sender_id !== user.id && !msg.read) {
+            const existing = grouped.get(convId);
+            existing.unread_count += 1;
+          }
+        });
+
+        setConversations(Array.from(grouped.values()));
+      } catch (e) {
+        console.error('Eroare la aducerea conversațiilor:', e);
+      } finally {
+        setLoading(false);
+      }
     };
-    fetch();
-  }, []));
+    fetchConversations();
+  }, [user]));
 
   if (loading) {
     return <SafeAreaView style={s.container}><ActivityIndicator color={Colors.driver} size="large" style={{ marginTop: 100 }} /></SafeAreaView>;

@@ -7,27 +7,45 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Colors } from '../../src/theme/colors';
 import { Ionicons } from '@expo/vector-icons';
-import { apiCall } from '../../src/api/client';
+import { supabase } from '../../src/api/client';
 import { useAuthStore } from '../../src/stores/authStore';
 
 export default function MyRidesScreen() {
-  const token = useAuthStore((s) => s.token);
   const [rides, setRides] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-
+  const user = useAuthStore((s) => s.user);
   const fetchRides = async () => {
     try {
-      const data = await apiCall('/rides/driver/mine', { token: token || '' });
-      setRides(data);
+      if (!user?.id) {
+        setRides([]);
+        return; 
+      }
+
+      const { data, error } = await supabase
+        .from('rides')
+        .select('*')
+        .eq('driver_id', user.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        throw error;
+      }
+
+      setRides(data || []);
+
     } catch (e) {
-      console.error(e);
+      console.error("Eroare la aducerea curselor:", e);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   };
-
+  useFocusEffect(
+    useCallback(() => {
+      fetchRides();
+    }, [user])
+  );
   useFocusEffect(useCallback(() => { fetchRides(); }, []));
 
   const getStatusColor = (status: string) => {
